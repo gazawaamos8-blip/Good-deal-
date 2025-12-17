@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BookStore</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/book-gallery.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <script src="https://js.stripe.com/v3/"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="logo">
+            <i class="fas fa-book"></i> BookStore
+        </div>
+        <button class="hamburger" onclick="main.toggleMenu()">
+            <i class="fas fa-bars"></i>
+        </button>
+        <nav id="nav-menu" class="hidden">
+            <a href="#home"><i class="fas fa-home"></i> Accueil</a>
+            <a href="#books"><i class="fas fa-book"></i> Livres</a>
+            <a href="#profile" onclick="main.toggleProfile(true)"><i class="fas fa-user"></i> Profil</a>
+            <a href="#logout" id="logout-link" class="hidden" onclick="main.logout()"><i class="fas fa-sign-out-alt"></i> Déconnexion</a>
+            <a href="#dark-mode" onclick="main.toggleDarkMode()"><i class="fas fa-moon"></i> Mode sombre</a>
+        </nav>
+        <div class="profile-pic-container hidden">
+            <img id="header-profile-pic" src="default-cover.jpg" alt="Photo de profil" onclick="main.toggleProfile(true)">
+        </div>
+    </header>
+
+    <!-- Notification -->
+    <div id="notification" class="notification hidden"></div>
+
+    <!-- Bonus GIF -->
+    <img id="bonus-gif" src="bonus.gif" alt="Bonus" class="hidden">
+
+    <!-- Login Modal -->
+    <div id="login-modal" class="modal">
+        <div class="modal-content">
+            <h2>Connexion</h2>
+            <form onsubmit="return main.login()">
+                <label for="phone">Numéro de téléphone (9 chiffres) :</label>
+                <input type="text" id="phone" required>
+                <div class="role-selection">
+                    <label><input type="radio" name="role" value="vendor" checked> Vendeur</label>
+                    <label><input type="radio" name="role" value="visitor"> Visiteur</label>
+                    <label><input type="radio" name="role" value="buyer"> Acheteur</label>
+                </div>
+                <div id="vendor-payment" class="hidden">
+                    <label for="payment-phone">Numéro de paiement (9 chiffres) :</label>
+                    <input type="text" id="payment-phone">
+                </div>
+                <button type="submit">Se connecter</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Profile Modal -->
+    <div id="profile-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2>Profil</h2>
+            <form onsubmit="return main.updateProfile()">
+                <label for="profile-phone">Numéro de téléphone :</label>
+                <input type="text" id="profile-phone" required>
+                <label for="profile-pic">Photo de profil :</label>
+                <input type="file" id="profile-pic" accept="image/*">
+                <img id="profile-pic-display" src="default-cover.jpg" alt="Photo de profil">
+                <button type="submit">Mettre à jour</button>
+                <button type="button" onclick="main.toggleProfile(false)">Fermer</button>
+            </form>
+            <h3>Statistiques (Vendeur)</h3>
+            <div id="vendor-stats" class="hidden">
+                <p>Livres vendus : <span id="books-sold">0</span></p>
+                <p>Revenus totaux : <span id="total-earnings">$0</span></p>
+                <button onclick="main.exportStats()"><i class="fas fa-file-csv"></i> Exporter en CSV</button>
+            </div>
+            <h3>Historique des notifications</h3>
+            <ul id="notification-history"></ul>
+            <h3>Journal d'activité</h3>
+            <ul id="activity-log"></ul>
+            <h3>Livres favoris</h3>
+            <ul id="favorites-list"></ul>
+        </div>
+    </div>
+
+    <!-- CNI Verification Modal -->
+    <div id="cni-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2>Vérification CNI</h2>
+            <form onsubmit="return payment.verifyCNI()">
+                <label for="cni-file">Télécharger CNI :</label>
+                <input type="file" id="cni-file" accept="image/*,application/pdf">
+                <button type="submit">Vérifier</button>
+                <button type="button" onclick="main.toggleCNI(false)">Fermer</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Book Upload Form -->
+    <div id="form" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="form-title">Ajouter un livre</h2>
+            <form onsubmit="return bookUpload.uploadBook()">
+                <input type="hidden" id="fID">
+                <label for="fTitle">Titre :</label>
+                <input type="text" id="fTitle" required>
+                <label for="fAuthor">Auteur :</label>
+                <input type="text" id="fAuthor" required>
+                <label for="fISBN">ISBN :</label>
+                <input type="text" id="fISBN">
+                <label for="fPrice">Prix ($):</label>
+                <input type="number" id="fPrice" step="0.01" required>
+                <label for="fCategory">Catégorie :</label>
+                <select id="fCategory">
+                    <option value="fiction">Fiction</option>
+                    <option value="non-fiction">Non-fiction</option>
+                    <option value="science">Science</option>
+                    <option value="history">Histoire</option>
+                </select>
+                <label for="fCover">Couverture (max 5MB, PNG/JPG) :</label>
+                <input type="file" id="fCover" accept="image/png,image/jpeg">
+                <label for="fBook">Livre (PDF, max 10MB) :</label>
+                <input type="file" id="fBook" accept="application/pdf">
+                <label for="fVideos">Vidéos (max 5, MP4/WEBM, 50MB chacun) :</label>
+                <input type="file" id="fVideos" accept="video/mp4,video/webm" multiple>
+                <div id="video-preview"></div>
+                <label for="fAudio">Audio (max 5, MP3/WAV, 10MB chacun) :</label>
+                <input type="file" id="fAudio" accept="audio/mp3,audio/wav" multiple>
+                <div id="audio-preview"></div>
+                <label for="fShareMessage">Message de partage (optionnel) :</label>
+                <textarea id="fShareMessage" placeholder="Message personnalisé pour les réseaux sociaux"></textarea>
+                <button type="submit">Télécharger</button>
+                <button type="button" onclick="bookUpload.toggleForm(false)">Fermer</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main>
+        <div class="controls">
+            <input type="text" id="search-input" placeholder="Rechercher un livre...">
+            <select id="category-select">
+                <option value="all">Toutes catégories</option>
+                <option value="fiction">Fiction</option>
+                <option value="non-fiction">Non-fiction</option>
+                <option value="science">Science</option>
+                <option value="history">Histoire</option>
+            </select>
+            <select id="sort-select">
+                <option value="title">Trier par titre</option>
+                <option value="price">Trier par prix</option>
+                <option value="followers">Trier par popularité</option>
+                <option value="date">Trier par date d'ajout</option>
+            </select>
+            <button id="dummy" onclick="bookUpload.toggleForm(true)" class="hidden"><i class="fas fa-plus"></i> Ajouter un livre</button>
+            <button id="withdraw-btn" onclick="main.toggleCNI(true)" class="hidden"><i class="fas fa-money-check"></i> Retirer</button>
+            <button id="bulk-download" onclick="bookGallery.bulkDownload()" class="hidden"><i class="fas fa-download"></i> Télécharger sélection</button>
+        </div>
+        <div id="recommended-books" class="recommended-books hidden">
+            <h2>Livres recommandés</h2>
+            <div id="recommended-list" class="book-list"></div>
+        </div>
+        <div id="list" class="book-list"></div>
+    </main>
+
+    <!-- Book Details Modal -->
+    <div id="book-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="modal-title"></h2>
+            <div class="carousel">
+                <button onclick="bookGallery.carouselPrev()"><i class="fas fa-chevron-left"></i></button>
+                <div id="carousel-items"></div>
+                <button onclick="bookGallery.carouselNext()"><i class="fas fa-chevron-right"></i></button>
+            </div>
+            <p id="modal-author"></p>
+            <p id="modal-isbn"></p>
+            <p id="modal-price"></p>
+            <p id="modal-followers"></p>
+            <p id="modal-earnings"></p>
+            <div id="card-element"></div>
+            <div id="card-errors" role="alert"></div>
+            <button id="stripe-btn" onclick="payment.processPayment()"><i class="fas fa-credit-card"></i> Payer avec Stripe</button>
+            <button id="favorite-btn" onclick="bookGallery.toggleFavorite()"><i class="fas fa-heart"></i> Ajouter aux favoris</button>
+            <a id="sample-download" class="hidden" href="#" download><i class="fas fa-download"></i> Télécharger extrait</a>
+            <div class="social-share">
+                <button onclick="payment.shareBook('twitter')"><i class="fab fa-twitter"></i> Partager sur Twitter</button>
+                <button onclick="payment.shareBook('facebook')"><i class="fab fa-facebook-f"></i> Partager sur Facebook</button>
+            </div>
+            <h3>Commentaires</h3>
+            <form onsubmit="return bookGallery.addComment()">
+                <input type="text" id="comment-input" placeholder="Ajouter un commentaire...">
+                <button type="submit"><i class="fas fa-comment"></i> Publier</button>
+            </form>
+            <div id="comments-list"></div>
+            <h3>Évaluation</h3>
+            <div id="rating-stars"></div>
+            <select id="rating-select" onchange="bookGallery.rateBook()">
+                <option value="0">Noter...</option>
+                <option value="1">1 étoile</option>
+                <option value="2">2 étoiles</option>
+                <option value="3">3 étoiles</option>
+                <option value="4">4 étoiles</option>
+                <option value="5">5 étoiles</option>
+            </select>
+            <button onclick="closeModal()">Fermer</button>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-container">
+            <div class="footer-section social">
+                <h3>Nous suivre</h3>
+                <div class="social-icons">
+                    <a href="https://twitter.com" target="_blank" title="Twitter"><i class="fab fa-twitter"></i></a>
+                    <a href="https://facebook.com" target="_blank" title="Facebook"><i class="fab fa-facebook-f"></i></a>
+                    <a href="https://instagram.com" target="_blank" title="Instagram"><i class="fab fa-instagram"></i></a>
+                    <a href="https://linkedin.com" target="_blank" title="LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+                    <a href="https://youtube.com" target="_blank" title="YouTube"><i class="fab fa-youtube"></i></a>
+                </div>
+            </div>
+            <div class="footer-section products">
+                <h3>Nos produits</h3>
+                <div class="product-icons">
+                    <a href="#ebooks" title="eBooks"><i class="fas fa-book"></i> eBooks</a>
+                    <a href="#audiobooks" title="Audiobooks"><i class="fas fa-headphones"></i> Audiobooks</a>
+                    <a href="#courses" title="Courses"><i class="fas fa-graduation-cap"></i> Cours</a>
+                    <a href="#merch" title="Merchandise"><i class="fas fa-tshirt"></i> Marchandise</a>
+                </div>
+            </div>
+            <div class="footer-section newsletter">
+                <h3>Newsletter</h3>
+                <form>
+                    <input type="email" placeholder="Votre email" required>
+                    <button type="submit"><i class="fas fa-paper-plane"></i> S'abonner</button>
+                </form>
+            </div>
+            <div class="footer-section contact">
+                <h3>Contactez-nous</h3>
+                <p><i class="fas fa-envelope"></i> support@bookstore.com</p>
+                <p><i class="fas fa-phone"></i> +123 456 7890</p>
+                <p><i class="fas fa-map-marker-alt"></i> 123 Book St, City, Country</p>
+            </div>
+            <div class="footer-section links">
+                <h3>Liens rapides</h3>
+                <a href="#sample"><i class="fas fa-book-open"></i> Exemple Gratuit</a>
+                <a href="#profile" onclick="main.toggleProfile(true)"><i class="fas fa-user"></i> Profil</a>
+                <a href="#privacy"><i class="fas fa-shield-alt"></i> Politique de confidentialité</a>
+                <a href="#contact"><i class="fas fa-envelope"></i> Contact</a>
+                <a href="#about"><i class="fas fa-info-circle"></i> À propos</a>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© <script>document.write(new Date().getFullYear());</script> BookStore. Tous droits réservés.</p>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="js/main.js"></script>
+    <script src="js/book-gallery.js"></script>
+    <script src="js/book-upload.js"></script>
+    <script src="js/payment.js"></script>
+</body>
+</html>
